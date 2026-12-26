@@ -1,9 +1,47 @@
 <!doctype html>
 <html lang="zh-Hant-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>虛構試玩帳本</title>
-<style>body{font:18px/1.7 system-ui,sans-serif;margin:0;padding:24px;background:#F7F1E8;color:#4a3b2c}a{display:block;margin:20px 0;padding:16px;border-radius:14px;background:#7a5a3a;color:#fff;text-align:center;text-decoration:none;font-weight:700}a.back{background:none;color:#7a5a3a;border:2px solid #7a5a3a}</style></head>
+<style>body{font:18px/1.7 system-ui,sans-serif;margin:0;padding:24px;background:#F7F1E8;color:#4a3b2c}h1{font-size:26px;margin:0}h2{font-size:20px;margin:0}section{background:#fff;border-radius:16px;padding:18px;margin:18px 0}p{margin:8px 0}a,button{display:block;box-sizing:border-box;width:100%;margin:14px 0 0;padding:16px;border:0;border-radius:14px;background:#7a5a3a;color:#fff;text-align:center;text-decoration:none;font:700 18px system-ui,sans-serif}a.back{background:none;color:#7a5a3a;border:2px solid #7a5a3a}</style></head>
 <body><h1>虛構試玩帳本</h1>
-<p>可用 30 點，還沒有白色書櫃，旅行基金 $300。內容全是虛構的。</p>
-<a href="shop_trial_30points.json" download="shop_trial_30points.json">下載試玩帳本</a>
-<p>下載後回到測試站，到「設定」的「從備份還原」選這個檔案。這會覆蓋測試站裡原有的內容，不會動到正式版。</p>
-<a class="back" href="../">回到測試站</a></body></html>
+<p>內容全是虛構的。下載後到測試站「設定」的「從備份還原」選這個檔案，會覆蓋測試站裡原有的內容，不會動到正式版。</p>
+<section><h2>換點上限試玩</h2>
+<p>每日預算 $300，今天已花 $100、已存 $50，可用 5 點。日期會用你按下載的當天。</p>
+<button id="cap" type="button">下載上限試玩帳本</button>
+<p id="msg" role="status"></p></section>
+<section><h2>商城試玩</h2>
+<p>可用 30 點，還沒有白色書櫃，旅行基金 $300。</p>
+<a href="shop_trial_30points.json" download="shop_trial_30points.json">下載試玩帳本</a></section>
+<a class="back" href="../">回到測試站</a>
+<script>
+// 範本的日期是 2026-12-21（週一）；換成台灣時間的今天，再重算校驗碼
+const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
+  : v && typeof v === 'object' ? '{' + Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}'
+  : JSON.stringify(v);
+document.getElementById('cap').onclick = async () => {
+  const msg = document.getElementById('msg');
+  try {
+    const text = await (await fetch('cap_test_template.json', { cache: 'no-store' })).text();
+    const now = Date.now();
+    const day = (t) => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);
+    const today = day(now);
+    const monday = day(now - ((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7) * 864e5);
+    const last = Date.parse('2026-12-21T02:00:42.000Z');
+    const md = Number(today.slice(5, 7)) + '/' + Number(today.slice(8));
+    const b = JSON.parse(text
+      .replace(/2026-12-21T[\d:.]+Z/g, (s) => new Date(now - (last - Date.parse(s)) / 1000).toISOString())
+      .replace(/("effectiveFrom":")?([":]?)2026-12-21"/g, (s, rule, q) => (rule ? rule + monday : q + today) + '"')
+      .replaceAll('"memo":"12/21 ', '"memo":"' + md + ' '));
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canon({ data: b.data, profile: b.profile ?? null })));
+    b.checksum = Array.from(new Uint8Array(hash), (x) => x.toString(16).padStart(2, '0')).join('');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(b)], { type: 'application/json' }));
+    a.download = 'cap_test_' + today.slice(5).replace('-', '') + '.json';
+    a.hidden = true;
+    document.body.append(a);
+    a.click();
+    msg.textContent = '已下載 ' + a.download + '，請在 ' + md + ' 當天使用。隔天要試，請重新下載。';
+  } catch (e) {
+    msg.textContent = '下載沒有成功，請重新整理再試一次。';
+  }
+};
+</script></body></html>
